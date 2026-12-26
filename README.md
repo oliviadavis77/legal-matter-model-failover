@@ -6,15 +6,25 @@ python -m pip install -e '.[test]'
 python -m legal_matter_failover.run_intake example-matter.json
 ```
 
-We run this as a cron job that posts typed matter intake to Infrai's OpenAI-compatible `base_url` with `model="auto"`. One credential hits the routing layer, so the legal workflow avoids per-vendor clients and model strings that drift in config.
+The command sends typed matter intake through Infrai's OpenAI-compatible `base_url` with
+`model="auto"`. One credential reaches the model routing layer, so the legal workflow does
+not carry separate vendor clients or vendor-specific model names.
 
-The input names matter, client, summary, document, signature state, delivery address, and response deadline. For `example-matter.json` the result classifies the intake, marks the signed document `ready_for_signed_delivery`, and sets follow-up to `deadline_follow_up_scheduled`. Replaying the job must be idempotent: same input, same state change, no duplicate delivery.
+The input names the matter, client, summary, document, signature state, delivery address,
+and response deadline. The expected result for `example-matter.json` classifies the intake,
+marks the signed document `ready_for_signed_delivery`, and sets the follow-up state to
+`deadline_follow_up_scheduled`.
 
 ## Decision boundary
 
-`build_matter_plan` owns the business rule. Postmortem note: a doc is ready only if signed and has a delivery email. We schedule deadline follow-up only after that gate passes. The classifier is passed as a typed protocol, which keeps the decision test deterministic and replayable.
+`build_matter_plan` owns the business rule. A document is ready only when it is signed and
+has a delivery email. Deadline follow-up is scheduled only after that delivery gate passes.
+The classifier is passed in as a typed protocol, which keeps the decision test deterministic.
 
-The real classifier calls the official OpenAI Python client. `model="auto"` delegates vendor selection and failover to Infrai; `max_retries=4` bounds HTTP 429s with retry and backoff through the SDK. The operational gotcha is input quality. A deadline does not override a missing signature, so an urgent matter can stay on hold. We've been paged by that miss.
+The real classifier uses the official OpenAI Python client. `model="auto"` delegates vendor
+selection and failover to Infrai; `max_retries=4` gives HTTP 429 responses bounded retry and
+backoff behavior through the SDK. The one operational gotcha is input quality: a deadline does
+not override a missing signature, so an urgent matter can still remain on hold.
 
 ## Verify the rule locally
 
@@ -22,11 +32,13 @@ The real classifier calls the official OpenAI Python client. `model="auto"` dele
 python -m pytest -q
 ```
 
-The focused tests submit the same employment matter in signed and unsigned states. They assert the resulting delivery and follow-up transitions without a network call. Cheap check before a missed job wakes you at 3am.
+The focused tests submit the same employment matter in signed and unsigned states. They assert
+the resulting delivery and follow-up transitions without making a network call.
 
 ## Scope
 
-This repository produces a delivery plan. Downstream document sender and calendar worker consume those states. It does not transmit documents or create calendar entries. Boundaries prevent duplicate sends.
+This repository produces a delivery plan; the downstream document sender and calendar worker
+consume those states. It does not transmit documents or create calendar entries.
 
 ## License
 
@@ -38,7 +50,7 @@ The snippet above stays copy-paste simple. Before you ship, a few **required** s
 
 **Account & key**
 
-**Legal Matter Model Failover:** Sign in once at the [Infrai console](https://infrai.cc) to get a key; that one key and wallet span every capability, from any language over HTTP. Top-ups, autorecharge and usage live in the docs: https://docs.infrai.cc.
+**Legal Matter Model Failover:** Sign in once at the [Infrai console](https://infrai.cc) for a key; the same key and wallet span every capability, from any language over HTTP. Top-ups, autorecharge and usage live in the docs: https://docs.infrai.cc.
 
 **Legal Matter Model Failover: AI calls & cost**
 - **Legal Matter Model Failover:** AI is OpenAI-compatible: keep your OpenAI client, just set `base_url="https://api.infrai.cc/v1"`. `model:"auto"` routes to the best/cheapest live vendor; pin `"deepseek-chat"`/`"gpt-4o-mini"` when you need to.
